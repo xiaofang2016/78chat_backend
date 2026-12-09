@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Locale;
 
 @Slf4j
 public final class ImageUtil {
@@ -22,6 +23,109 @@ public final class ImageUtil {
     private static final Double ZERO_SIX = 0.6;
     private static final Double ZERO_FOUR_FOUR = 0.44;
     private static final Double ZERO_FOUR = 0.4;
+
+    /**
+     * 认图片类型。文件名没有后缀时看文件头和 Content-Type，粘贴的 PNG 也能过。
+     *
+     * @return png、jpg、gif、webp、bmp，认不出时返回 null
+     */
+    public static String imageExtension(String fileName, String contentType, byte[] data) {
+        String sniffed = sniffExtension(data);
+        if (sniffed != null) {
+            return sniffed;
+        }
+        String named = namedExtension(fileName);
+        if (named != null) {
+            return named;
+        }
+        return contentTypeExtension(contentType);
+    }
+
+    public static String contentTypeFor(String extension, String provided) {
+        if (provided != null) {
+            String lower = provided.toLowerCase(Locale.ROOT);
+            int semi = lower.indexOf(';');
+            if (semi >= 0) {
+                lower = lower.substring(0, semi).trim();
+            }
+            if (lower.startsWith("image/") && !"image/octet-stream".equals(lower)) {
+                return lower;
+            }
+        }
+        if (extension == null) {
+            return "application/octet-stream";
+        }
+        return switch (extension) {
+            case "jpg" -> "image/jpeg";
+            case "png" -> "image/png";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            case "bmp" -> "image/bmp";
+            default -> "application/octet-stream";
+        };
+    }
+
+    private static String sniffExtension(byte[] data) {
+        if (data == null || data.length < 12) {
+            return null;
+        }
+        if ((data[0] & 0xff) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') {
+            return "png";
+        }
+        if ((data[0] & 0xff) == 0xff && (data[1] & 0xff) == 0xd8 && (data[2] & 0xff) == 0xff) {
+            return "jpg";
+        }
+        if (data[0] == 'G' && data[1] == 'I' && data[2] == 'F') {
+            return "gif";
+        }
+        if (data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+            && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
+            return "webp";
+        }
+        if (data[0] == 'B' && data[1] == 'M') {
+            return "bmp";
+        }
+        return null;
+    }
+
+    private static String namedExtension(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return null;
+        }
+        int slash = Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\'));
+        String base = slash >= 0 ? fileName.substring(slash + 1) : fileName;
+        int dot = base.lastIndexOf('.');
+        if (dot < 0 || dot == base.length() - 1) {
+            return null;
+        }
+        String ext = base.substring(dot + 1).trim().toLowerCase(Locale.ROOT);
+        if ("jpeg".equals(ext)) {
+            return "jpg";
+        }
+        if ("png".equals(ext) || "jpg".equals(ext) || "gif".equals(ext) || "webp".equals(ext) || "bmp".equals(ext)) {
+            return ext;
+        }
+        return null;
+    }
+
+    private static String contentTypeExtension(String contentType) {
+        if (contentType == null || contentType.isBlank()) {
+            return null;
+        }
+        String lower = contentType.toLowerCase(Locale.ROOT);
+        int semi = lower.indexOf(';');
+        if (semi >= 0) {
+            lower = lower.substring(0, semi).trim();
+        }
+        return switch (lower) {
+            case "image/png", "image/x-png", "image/apng" -> "png";
+            case "image/jpeg", "image/jpg", "image/pjpeg" -> "jpg";
+            case "image/gif" -> "gif";
+            case "image/webp" -> "webp";
+            case "image/bmp", "image/x-ms-bmp" -> "bmp";
+            default -> null;
+        };
+    }
 
     /**
      * 宽高。整图解码失败时改读文件头，带色彩描述的 PNG 仍能上传。

@@ -3,7 +3,9 @@ package com.bx.implatform.util;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ImageUtilReadSizeTest {
 
@@ -41,5 +43,17 @@ class ImageUtilReadSizeTest {
         int[] size = ImageUtil.readSize(jpeg);
         assertNotNull(size);
         assertArrayEquals(new int[] {640, 400}, size);
+    }
+
+    @Test
+    void pastedPngWithoutSuffixIsStillPng() {
+        byte[] png = new byte[] {
+            (byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a,
+            0, 0, 0, 0
+        };
+        assertEquals("png", ImageUtil.imageExtension("blob", "application/octet-stream", png));
+        assertEquals("png", ImageUtil.imageExtension(null, "image/png; charset=binary", new byte[0]));
+        assertEquals("jpg", ImageUtil.imageExtension("a.JPEG", null, new byte[0]));
+        assertNull(ImageUtil.imageExtension("notes.txt", "text/plain", "hello".getBytes()));
     }
 }

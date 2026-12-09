@@ -104,12 +104,15 @@ public class FileServiceImpl extends ServiceImpl<FileInfoMapper, FileInfo> imple
             if (file.getSize() > Constant.MAX_IMAGE_SIZE) {
                 throw new GlobalException(ResultCode.PROGRAM_ERROR, "file.imageSizeLimit");
             }
-            // 图片格式校验
-            if (!FileUtil.isImage(file.getOriginalFilename())) {
+            byte[] bytes = file.getBytes();
+            // 粘贴的图片经常没有 .png 后缀，文件头和 Content-Type 也算。
+            String extension = ImageUtil.imageExtension(file.getOriginalFilename(), file.getContentType(), bytes);
+            if (extension == null) {
+                log.warn("图片格式不合法 name={} type={}", file.getOriginalFilename(), file.getContentType());
                 throw new GlobalException(ResultCode.PROGRAM_ERROR, "file.imageFormatInvalid");
             }
+            String contentType = ImageUtil.contentTypeFor(extension, file.getContentType());
             UploadImageVO vo = new UploadImageVO();
-            byte[] bytes = file.getBytes();
             int[] size = ImageUtil.readSize(bytes);
             if (size != null) {
                 vo.setWidth(size[0]);
@@ -128,8 +131,9 @@ public class FileServiceImpl extends ServiceImpl<FileInfoMapper, FileInfo> imple
                 vo.setThumbUrl(fileInfo.getCompressedPath());
                 return vo;
             }
-            // 上传原图
-            String fileName = minioSerivce.upload(minioProps.getBucketName(), minioProps.getImagePath(), file);
+            // 上传原图。对象名用认出来的后缀，避免 blob、无后缀文件存成打不开的地址。
+            String fileName = minioSerivce.upload(minioProps.getBucketName(), minioProps.getImagePath(),
+                "image." + extension, bytes, contentType);
             if (StringUtils.isEmpty(fileName)) {
                 throw new GlobalException(ResultCode.PROGRAM_ERROR, "file.imageUploadFailed");
             }
@@ -139,7 +143,7 @@ public class FileServiceImpl extends ServiceImpl<FileInfoMapper, FileInfo> imple
                 byte[] imageByte = ImageUtil.compressForScale(bytes, thumbSize);
                 if (imageByte.length < bytes.length) {
                     String thumbFileName = minioSerivce.upload(minioProps.getBucketName(), minioProps.getImagePath(),
-                        file.getOriginalFilename(), imageByte, file.getContentType());
+                        "thumb." + extension, imageByte, contentType);
                     if (StringUtils.isEmpty(thumbFileName)) {
                         throw new GlobalException(ResultCode.PROGRAM_ERROR, "file.imageUploadFailed");
                     }
@@ -293,7 +297,8 @@ public class FileServiceImpl extends ServiceImpl<FileInfoMapper, FileInfo> imple
     }
 
     private void checkFileNameLength(MultipartFile file){
-        if(file.getOriginalFilename().length() > Constant.MAX_FILE_NAME_LENGTH){
+        String name = file.getOriginalFilename();
+        if (name != null && name.length() > Constant.MAX_FILE_NAME_LENGTH) {
             throw new GlobalException("file.nameLengthLimit", Constant.MAX_FILE_NAME_LENGTH);
         }
     }
