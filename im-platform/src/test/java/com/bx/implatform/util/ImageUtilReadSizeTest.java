@@ -35,7 +35,8 @@ class ImageUtilReadSizeTest {
             8,
             0x01, (byte) 0x90,
             0x02, (byte) 0x80,
-            0, 0, 0
+            1, 0x11, 0,
+            0
         };
         int[] size = ImageUtil.readSize(jpeg);
         assertNotNull(size);
