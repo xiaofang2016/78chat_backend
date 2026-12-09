@@ -109,14 +109,14 @@ public class FileServiceImpl extends ServiceImpl<FileInfoMapper, FileInfo> imple
                 throw new GlobalException(ResultCode.PROGRAM_ERROR, "file.imageFormatInvalid");
             }
             UploadImageVO vo = new UploadImageVO();
-            // 获取图片长度和宽度
-            BufferedImage bufferedImage = ImageIO.read(file.getInputStream());
-            if (!Objects.isNull(bufferedImage)) {
-                vo.setWidth(bufferedImage.getWidth());
-                vo.setHeight(bufferedImage.getHeight());
+            byte[] bytes = file.getBytes();
+            int[] size = ImageUtil.readSize(bytes);
+            if (size != null) {
+                vo.setWidth(size[0]);
+                vo.setHeight(size[1]);
             }
             // 如果文件已存在，直接复用
-            String md5 = DigestUtils.md5DigestAsHex(file.getInputStream());
+            String md5 = DigestUtils.md5DigestAsHex(bytes);
             FileInfo fileInfo = findByMd5(md5, FileType.IMAGE.code());
             if (!Objects.isNull(fileInfo)) {
                 // 更新上传时间和持久化标记
@@ -135,16 +135,20 @@ public class FileServiceImpl extends ServiceImpl<FileInfoMapper, FileInfo> imple
             }
             vo.setOriginUrl(generUrl(FileType.IMAGE, fileName));
             if (file.getSize() > thumbSize * 1024) {
-                // 大于缩略图的文件需上传缩略图
-                byte[] imageByte = ImageUtil.compressForScale(file.getBytes(), thumbSize);
-                String thumbFileName = minioSerivce.upload(minioProps.getBucketName(), minioProps.getImagePath(),
-                    file.getOriginalFilename(), imageByte, file.getContentType());
-                if (StringUtils.isEmpty(thumbFileName)) {
-                    throw new GlobalException(ResultCode.PROGRAM_ERROR, "file.imageUploadFailed");
+                // 大于缩略图的文件需上传缩略图。压不下去时用原图，避免像素解码失败把整次上传打回。
+                byte[] imageByte = ImageUtil.compressForScale(bytes, thumbSize);
+                if (imageByte.length < bytes.length) {
+                    String thumbFileName = minioSerivce.upload(minioProps.getBucketName(), minioProps.getImagePath(),
+                        file.getOriginalFilename(), imageByte, file.getContentType());
+                    if (StringUtils.isEmpty(thumbFileName)) {
+                        throw new GlobalException(ResultCode.PROGRAM_ERROR, "file.imageUploadFailed");
+                    }
+                    vo.setThumbUrl(generUrl(FileType.IMAGE, thumbFileName));
+                    saveImageFileInfo(file, md5, vo.getOriginUrl(), vo.getThumbUrl(), isPermanent);
+                } else {
+                    vo.setThumbUrl(vo.getOriginUrl());
+                    saveImageFileInfo(file, md5, vo.getOriginUrl(), vo.getThumbUrl(), true);
                 }
-                vo.setThumbUrl(generUrl(FileType.IMAGE, thumbFileName));
-                // 保存文件信息
-                saveImageFileInfo(file, md5, vo.getOriginUrl(), vo.getThumbUrl(), isPermanent);
             } else {
                 // 小于50k，用原图充当缩略图
                 vo.setThumbUrl(generUrl(FileType.IMAGE, fileName));

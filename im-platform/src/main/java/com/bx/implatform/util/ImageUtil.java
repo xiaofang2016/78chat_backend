@@ -3,8 +3,11 @@ package com.bx.implatform.util;
 import lombok.extern.slf4j.Slf4j;
 import net.coobird.thumbnailator.Thumbnails;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 
 @Slf4j
 public final class ImageUtil {
@@ -19,6 +22,150 @@ public final class ImageUtil {
     private static final Double ZERO_SIX = 0.6;
     private static final Double ZERO_FOUR_FOUR = 0.44;
     private static final Double ZERO_FOUR = 0.4;
+
+    /**
+     * 宽高。整图解码失败时改读文件头，带色彩描述的 PNG 仍能上传。
+     *
+     * @return [width, height]，认不出时返回 null
+     */
+    public static int[] readSize(byte[] data) {
+        int[] decoded = decodeSize(data);
+        if (decoded != null) {
+            return decoded;
+        }
+        return headerSize(data);
+    }
+
+    private static int[] decodeSize(byte[] data) {
+        if (data == null || data.length == 0) {
+            return null;
+        }
+        try {
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(data));
+            if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+                return null;
+            }
+            return new int[] {image.getWidth(), image.getHeight()};
+        } catch (IOException ex) {
+            log.warn("图片像素解码失败，改读文件头: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private static int[] headerSize(byte[] data) {
+        if (data == null || data.length < 10) {
+            return null;
+        }
+        int[] png = pngSize(data);
+        if (png != null) {
+            return png;
+        }
+        int[] jpeg = jpegSize(data);
+        if (jpeg != null) {
+            return jpeg;
+        }
+        int[] gif = gifSize(data);
+        if (gif != null) {
+            return gif;
+        }
+        return webpSize(data);
+    }
+
+    private static int[] pngSize(byte[] data) {
+        if (data.length < 24 || (data[0] & 0xff) != 0x89 || data[1] != 'P' || data[2] != 'N' || data[3] != 'G') {
+            return null;
+        }
+        if (data[12] != 'I' || data[13] != 'H' || data[14] != 'D' || data[15] != 'R') {
+            return null;
+        }
+        return positive(int32(data, 16), int32(data, 20));
+    }
+
+    private static int[] jpegSize(byte[] data) {
+        if ((data[0] & 0xff) != 0xff || (data[1] & 0xff) != 0xd8) {
+            return null;
+        }
+        int i = 2;
+        while (i + 8 < data.length) {
+            if ((data[i] & 0xff) != 0xff) {
+                return null;
+            }
+            int marker = data[i + 1] & 0xff;
+            if (marker == 0xd8 || marker == 0x01) {
+                i += 2;
+                continue;
+            }
+            if (marker == 0xd9) {
+                return null;
+            }
+            int length = ((data[i + 2] & 0xff) << 8) | (data[i + 3] & 0xff);
+            if (length < 2 || i + 2 + length > data.length) {
+                return null;
+            }
+            boolean frame = (marker >= 0xc0 && marker <= 0xc3)
+                || (marker >= 0xc5 && marker <= 0xc7)
+                || (marker >= 0xc9 && marker <= 0xcb)
+                || (marker >= 0xcd && marker <= 0xcf);
+            if (frame) {
+                int height = ((data[i + 5] & 0xff) << 8) | (data[i + 6] & 0xff);
+                int width = ((data[i + 7] & 0xff) << 8) | (data[i + 8] & 0xff);
+                return positive(width, height);
+            }
+            i += 2 + length;
+        }
+        return null;
+    }
+
+    private static int[] gifSize(byte[] data) {
+        if (data.length < 10 || data[0] != 'G' || data[1] != 'I' || data[2] != 'F') {
+            return null;
+        }
+        int width = (data[6] & 0xff) | ((data[7] & 0xff) << 8);
+        int height = (data[8] & 0xff) | ((data[9] & 0xff) << 8);
+        return positive(width, height);
+    }
+
+    private static int[] webpSize(byte[] data) {
+        if (data.length < 30 || data[0] != 'R' || data[1] != 'I' || data[2] != 'F' || data[3] != 'F'
+            || data[8] != 'W' || data[9] != 'E' || data[10] != 'B' || data[11] != 'P') {
+            return null;
+        }
+        if (data[12] == 'V' && data[13] == 'P' && data[14] == '8' && data[15] == 'X') {
+            int width = 1 + (data[24] & 0xff) + ((data[25] & 0xff) << 8) + ((data[26] & 0xff) << 16);
+            int height = 1 + (data[27] & 0xff) + ((data[28] & 0xff) << 8) + ((data[29] & 0xff) << 16);
+            return positive(width, height);
+        }
+        if (data[12] == 'V' && data[13] == 'P' && data[14] == '8' && data[15] == ' ' && data.length >= 30) {
+            if ((data[23] & 0xff) != 0x9d || (data[24] & 0xff) != 0x01 || (data[25] & 0xff) != 0x2a) {
+                return null;
+            }
+            int width = ((data[26] & 0xff) | ((data[27] & 0xff) << 8)) & 0x3fff;
+            int height = ((data[28] & 0xff) | ((data[29] & 0xff) << 8)) & 0x3fff;
+            return positive(width, height);
+        }
+        if (data[12] == 'V' && data[13] == 'P' && data[14] == '8' && data[15] == 'L' && data.length >= 25
+            && (data[20] & 0xff) == 0x2f) {
+            int bits = (data[21] & 0xff) | ((data[22] & 0xff) << 8) | ((data[23] & 0xff) << 16) | ((data[24] & 0xff) << 24);
+            int width = (bits & 0x3fff) + 1;
+            int height = ((bits >> 14) & 0x3fff) + 1;
+            return positive(width, height);
+        }
+        return null;
+    }
+
+    private static int int32(byte[] data, int offset) {
+        return ((data[offset] & 0xff) << 24)
+            | ((data[offset + 1] & 0xff) << 16)
+            | ((data[offset + 2] & 0xff) << 8)
+            | (data[offset + 3] & 0xff);
+    }
+
+    private static int[] positive(int width, int height) {
+        if (width <= 0 || height <= 0) {
+            return null;
+        }
+        return new int[] {width, height};
+    }
 
     /**
      * 根据指定大小压缩图片
