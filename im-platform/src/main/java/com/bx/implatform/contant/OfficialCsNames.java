@@ -34,6 +34,22 @@ public final class OfficialCsNames {
 
     public static final long LIZI_ID = 9000000012L;
 
+    /** 球迷说查找用户里的 UED 客服。资料上的 ID 是 400260，搜 260 也指向这位。 */
+    public static final long UED_SERVICE_ID = 400260L;
+
+    /** 球迷说查找用户里的 UED 活动运营专员。 */
+    public static final long UED_ACTIVITY_ID = 400426L;
+
+    public static final String UED_SERVICE_NAME = "UED 客服";
+
+    public static final String UED_ACTIVITY_NAME = "UED 活动运营专员";
+
+    public static final String UED_SERVICE_SIGNATURE = "24小时在线官网客服";
+
+    public static final String UED_ACTIVITY_SIGNATURE = "上班时间 10:00-19:00 (周六日休息) 永久域名：ut88.me";
+
+    public static final String UED_AVATAR_BASE = "https://zhiquan.78chat0.com/static/cs/";
+
     private static final long[] SPORT_DESK_IDS = {
         XINER_ID, NIANNIAN_ID, MENGYAO_ID, RUANRUAN_ID,
         DOUDOU_ID, JIANGNAN_ID, TIANTIAN_ID, LIZI_ID
@@ -61,6 +77,36 @@ public final class OfficialCsNames {
 
     public static boolean isSportDesk(Long botId) {
         return botId != null && SPORT_DESK_NAMES.containsKey(botId);
+    }
+
+    public static boolean isUedDesk(Long botId) {
+        return botId != null && (botId == UED_SERVICE_ID || botId == UED_ACTIVITY_ID);
+    }
+
+    /** 资料上显示在线的是 UED 客服。活动运营专员按实际上线状态。 */
+    public static boolean isUedService(Long botId) {
+        return botId != null && botId == UED_SERVICE_ID;
+    }
+
+    public static List<Long> uedDeskIds() {
+        return List.of(UED_SERVICE_ID, UED_ACTIVITY_ID);
+    }
+
+    /**
+     * 查找用户里的数字。260 和 400260 都是 UED 客服，400426 是活动运营专员。
+     *
+     * @param keyword 搜索词
+     * @return 对应账号 id，对不上时为空
+     */
+    public static Long uedDeskIdForSearch(String keyword) {
+        if (keyword == null) {
+            return null;
+        }
+        return switch (keyword.trim()) {
+            case "260", "400260" -> UED_SERVICE_ID;
+            case "400426" -> UED_ACTIVITY_ID;
+            default -> null;
+        };
     }
 
     /** 说球帝通讯录里固定出现的客服：客服美美，再加上原站那一批联系人。 */
@@ -92,7 +138,7 @@ public final class OfficialCsNames {
 
     public static boolean isOfficial(Long botId) {
         return botId != null && (botId == XIAOHONG_ID || botId == XIAOLV_ID || botId == MEIMEI_ID
-            || isSportDesk(botId));
+            || isSportDesk(botId) || isUedDesk(botId));
     }
 
     public static String displayName(Long botId) {
@@ -107,6 +153,12 @@ public final class OfficialCsNames {
         }
         if (botId == MEIMEI_ID) {
             return "客服美美";
+        }
+        if (botId == UED_SERVICE_ID) {
+            return UED_SERVICE_NAME;
+        }
+        if (botId == UED_ACTIVITY_ID) {
+            return UED_ACTIVITY_NAME;
         }
         return SPORT_DESK_NAMES.get(botId);
     }

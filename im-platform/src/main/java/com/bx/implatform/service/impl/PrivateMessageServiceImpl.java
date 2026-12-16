@@ -15,7 +15,9 @@ import com.bx.imcommon.model.IMPrivateMessage;
 import com.bx.imcommon.model.IMUserInfo;
 import com.bx.implatform.annotation.RedisLock;
 import com.bx.implatform.contant.Constant;
+import com.bx.implatform.contant.OfficialCsNames;
 import com.bx.implatform.contant.RedisKey;
+import com.bx.implatform.contant.UedCsReplies;
 import com.bx.implatform.dto.ChatDeleteDTO;
 import com.bx.implatform.dto.MessageDeleteDTO;
 import com.bx.implatform.dto.PrivateMessageDTO;
@@ -27,7 +29,9 @@ import com.bx.implatform.enums.DeleteType;
 import com.bx.implatform.enums.MessageStatus;
 import com.bx.implatform.enums.MessageType;
 import com.bx.implatform.exception.GlobalException;
+import com.bx.implatform.entity.User;
 import com.bx.implatform.mapper.PrivateMessageMapper;
+import com.bx.implatform.mapper.UserMapper;
 import com.bx.implatform.config.props.AiCustomerServiceProperties;
 import com.bx.implatform.config.props.BoximIntegrationProperties;
 import com.bx.implatform.service.AiCsHandoffService;
@@ -90,6 +94,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     private final LuckyBonusApplyCardEnricher luckyBonusApplyCardEnricher;
     private final AiCsReplyOrchestrator aiCsReplyOrchestrator;
     private final TalkLinkService talkLinkService;
+    private final UserMapper userMapper;
 
     private static final DateTimeFormatter KB_TITLE_TS = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
@@ -161,6 +166,20 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
             Long botUserId = dto.getRecvId();
             String userMsg = message.getContent();
             aiExecutor.execute(() -> handleKnowledgeIngest(botUserId, userId, userMsg));
+        } else if (ownedUedDesk(dto.getRecvId()) && MessageType.TEXT.code().equals(dto.getType())) {
+            Long userId = session.getUserId();
+            Long botUserId = dto.getRecvId();
+            String userMsg = message.getContent();
+            Long messageId = message.getId();
+            aiCsHandoffService.onUserMessageToBot(botUserId, userId, messageId, userMsg);
+            if (aiCsHandoffService.shouldSkipAiReply(botUserId, userId)) {
+                log.info("[ued-cs] skip canned reply, human takeover userId={} botId={}", userId, botUserId);
+                return vo;
+            }
+            String answer = UedCsReplies.reply(userMsg);
+            if (answer != null) {
+                aiExecutor.execute(() -> sendAiBotText(botUserId, userId, answer));
+            }
         } else if (toAiBot && MessageType.TEXT.code().equals(dto.getType())) {
             Long userId = session.getUserId();
             Long botUserId = dto.getRecvId();
@@ -601,6 +620,36 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         BoximIntegrationProperties.RedpacketBot rp = boximProps == null ? null : boximProps.getRedpacketBot();
         return rp != null && rp.getUserId() != null && rp.getUserId() > 0
             && Objects.equals(rp.getUserId(), recvId);
+    }
+
+    private boolean ownedUedDesk(Long friendId) {
+        if (!OfficialCsNames.isUedDesk(friendId)) {
+            return false;
+        }
+        User user = userMapper.selectById(friendId);
+        return user != null && String.valueOf(friendId).equals(user.getUserName());
+    }
+
+    @Override
+    public void ensureUedWelcome(Long friendId) {
+        if (!ownedUedDesk(friendId)) {
+            return;
+        }
+        String welcome = UedCsReplies.welcome(friendId);
+        if (welcome == null) {
+            return;
+        }
+        UserSession session = SessionContext.getSession();
+        Long userId = session.getUserId();
+        LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.eq(PrivateMessage::getConvKey, ConvUtil.buildConvKey(userId, friendId));
+        wrapper.eq(PrivateMessage::getSendId, friendId);
+        wrapper.ne(PrivateMessage::getStatus, MessageStatus.RECALL.code());
+        wrapper.last("limit 1");
+        if (!this.list(wrapper).isEmpty()) {
+            return;
+        }
+        sendAiBotText(friendId, userId, welcome);
     }
 
     /**

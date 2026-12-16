@@ -30,6 +30,7 @@ import com.bx.implatform.vo.PrivateMessageVO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.time.DateUtils;
 import com.bx.implatform.contant.Constant;
+import com.bx.implatform.contant.OfficialCsNames;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.context.annotation.Lazy;
@@ -441,7 +442,14 @@ public class AiCsHandoffServiceImpl implements AiCsHandoffService {
             return true;
         }
         List<Long> ids = aiCsProps.getBotUserIds();
-        return ids != null && ids.stream().anyMatch(id -> id != null && Objects.equals(id, botUserId));
+        if (ids != null && ids.stream().anyMatch(id -> id != null && Objects.equals(id, botUserId))) {
+            return true;
+        }
+        if (!OfficialCsNames.isUedDesk(botUserId)) {
+            return false;
+        }
+        User owner = userMapper.selectById(botUserId);
+        return owner != null && String.valueOf(botUserId).equals(owner.getUserName());
     }
 
     @Override

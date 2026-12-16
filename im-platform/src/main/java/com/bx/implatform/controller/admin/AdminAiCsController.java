@@ -1,6 +1,7 @@
 package com.bx.implatform.controller.admin;
 
 import com.bx.implatform.config.props.AiCustomerServiceProperties;
+import com.bx.implatform.contant.OfficialCsNames;
 import com.bx.implatform.dto.AiCsAdminReplyDTO;
 import com.bx.implatform.result.Result;
 import com.bx.implatform.result.ResultUtils;
@@ -47,6 +48,7 @@ public class AdminAiCsController {
         if (aiCsProps.getBotUserIds() != null) {
             aiCsProps.getBotUserIds().stream().filter(id -> id != null && id > 0).forEach(ids::add);
         }
+        ids.addAll(OfficialCsNames.uedDeskIds());
         if (ids.isEmpty()) {
             return ResultUtils.success(List.of());
         }

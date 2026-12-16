@@ -75,4 +75,11 @@ public interface PrivateMessageService extends IService<PrivateMessage> {
      * @param dto
      */
     List<PrivateMessageVO>  loadHistoryMessage(PrivateMessageHistoryDTO dto);
+
+    /**
+     * 第一次打开 UED 客服或活动运营专员时发一句问候。已经有客服消息则不再发。
+     *
+     * @param friendId 对方用户 id
+     */
+    void ensureUedWelcome(Long friendId);
 }

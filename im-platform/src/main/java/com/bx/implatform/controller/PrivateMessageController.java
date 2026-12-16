@@ -26,6 +26,13 @@ public class PrivateMessageController {
 
     private final PrivateMessageService privateMessageService;
 
+    @PostMapping("/ued-welcome")
+    @Operation(summary = "UED 客服问候", description = "第一次打开 UED 客服或活动运营专员时发一句问候")
+    public Result<Void> uedWelcome(@RequestParam Long friendId) {
+        privateMessageService.ensureUedWelcome(friendId);
+        return ResultUtils.success();
+    }
+
     @PostMapping("/send")
     @Operation(summary = "发送消息", description = "发送私聊消息")
     public Result<PrivateMessageVO> sendMessage(@Valid @RequestBody PrivateMessageDTO dto) {

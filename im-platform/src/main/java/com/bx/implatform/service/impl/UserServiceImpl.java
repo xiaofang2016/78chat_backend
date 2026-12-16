@@ -886,10 +886,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         UserVO vo = convert(user);
         String official = OfficialCsNames.displayName(id);
-        if (official != null) {
+        if (official != null && (!OfficialCsNames.isUedDesk(id) || String.valueOf(id).equals(user.getUserName()))) {
             vo.setNickName(official);
         }
-        vo.setOnline(imClient.isOnline(id));
+        vo.setOnline(OfficialCsNames.isUedService(id) && String.valueOf(id).equals(user.getUserName())
+            || imClient.isOnline(id));
         vo.setIsInBlacklist(userBlacklistService.isInBlacklist(session.getUserId(), id));
         return vo;
     }
@@ -959,9 +960,37 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                     byId.getId())) {
                 found.addAll(0, convert(List.of(byId)));
             }
+            prependUedDesk(found, keyword, viewerId);
             return found;
         }
         return Lists.newArrayList();
+    }
+
+    /**
+     * 260、400260 放到 UED 客服前面，400426 放到活动运营专员前面。已经在结果里的挪到第一条。
+     */
+    private void prependUedDesk(List<UserVO> found, String keyword, Long viewerId) {
+        Long aliasId = OfficialCsNames.uedDeskIdForSearch(keyword);
+        if (aliasId == null || KnowledgeIngestBotVisibility.hideIngestBotFromViewer(aiCustomerServiceProperties,
+            viewerId, aliasId)) {
+            return;
+        }
+        User alias = this.getById(aliasId);
+        if (alias == null || Boolean.TRUE.equals(alias.getIsBanned())
+            || !UserStatus.NORMAL.getValue().equals(alias.getStatus())
+            || !String.valueOf(aliasId).equals(alias.getUserName())) {
+            return;
+        }
+        found.removeIf(vo -> aliasId.equals(vo.getId()));
+        List<UserVO> row = convert(List.of(alias));
+        if (OfficialCsNames.isUedService(aliasId)) {
+            row.forEach(vo -> vo.setOnline(true));
+        }
+        String official = OfficialCsNames.displayName(aliasId);
+        if (official != null) {
+            row.forEach(vo -> vo.setNickName(official));
+        }
+        found.addAll(0, row);
     }
 
     /**

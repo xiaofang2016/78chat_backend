@@ -3,6 +3,7 @@ package com.bx.implatform.service;
 import com.bx.imcommon.contant.IMRedisKey;
 import com.bx.imcommon.enums.IMTerminalType;
 import com.bx.implatform.config.props.AiCustomerServiceProperties;
+import com.bx.implatform.contant.OfficialCsNames;
 import com.bx.implatform.util.KnowledgeIngestBotVisibility;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,7 @@ public class AiBotOnlineService {
         if (kbBotId != null) {
             ids.remove(kbBotId);
         }
+        ids.add(OfficialCsNames.UED_SERVICE_ID);
         return new ArrayList<>(ids);
     }
 
