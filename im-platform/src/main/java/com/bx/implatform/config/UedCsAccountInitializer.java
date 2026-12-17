@@ -26,7 +26,7 @@ public class UedCsAccountInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        ensure(OfficialCsNames.UED_SERVICE_ID, "400260", OfficialCsNames.UED_SERVICE_NAME,
+        ensure(OfficialCsNames.UED_SERVICE_ID, "260", OfficialCsNames.UED_SERVICE_NAME,
             OfficialCsNames.UED_SERVICE_SIGNATURE, "ued-400260.jpg", "u400260");
         ensure(OfficialCsNames.UED_ACTIVITY_ID, "400426", OfficialCsNames.UED_ACTIVITY_NAME,
             OfficialCsNames.UED_ACTIVITY_SIGNATURE, "ued-400426.jpg", "u400426");
@@ -59,10 +59,11 @@ public class UedCsAccountInitializer implements ApplicationRunner {
             }
             return;
         }
-        if (!userName.equals(existing.getUserName())) {
+        if (!OfficialCsNames.ownsUedDesk(id, existing.getUserName())) {
             log.warn("[ued-cs] skip id={} owned by userName={}", id, existing.getUserName());
             return;
         }
+        existing.setUserName(userName);
         existing.setNickName(nickName);
         existing.setSignature(signature);
         existing.setHeadImage(avatar);
@@ -73,6 +74,10 @@ public class UedCsAccountInitializer implements ApplicationRunner {
             existing.setTalkSlug(slug);
         }
         existing.setTalkEnabled(true);
-        userMapper.updateById(existing);
+        try {
+            userMapper.updateById(existing);
+        } catch (DuplicateKeyException ex) {
+            log.warn("[ued-cs] skip rename id={} because user name {} is taken", id, userName);
+        }
     }
 }

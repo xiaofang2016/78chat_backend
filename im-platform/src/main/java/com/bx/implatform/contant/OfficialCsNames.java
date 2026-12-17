@@ -109,6 +109,37 @@ public final class OfficialCsNames {
         };
     }
 
+    /**
+     * 资料页上的 ID。客服写 260，活动运营专员写 400426。
+     *
+     * @param botId 账号 id
+     * @return 对外用户名，不是这两位时为空
+     */
+    public static String uedPublicUserName(Long botId) {
+        if (botId == null) {
+            return null;
+        }
+        if (botId == UED_SERVICE_ID) {
+            return "260";
+        }
+        if (botId == UED_ACTIVITY_ID) {
+            return "400426";
+        }
+        return null;
+    }
+
+    /** 这个 id 确实是我们建的客服，不是后来占号的真人。400260 是客服改名前的用户名。 */
+    public static boolean ownsUedDesk(Long botId, String userName) {
+        if (!isUedDesk(botId) || userName == null) {
+            return false;
+        }
+        String name = userName.trim();
+        if (botId == UED_SERVICE_ID) {
+            return "260".equals(name) || "400260".equals(name);
+        }
+        return "400426".equals(name);
+    }
+
     /** 说球帝通讯录里固定出现的客服：客服美美，再加上原站那一批联系人。 */
     public static List<Long> sportContactIds() {
         List<Long> ids = new ArrayList<>(SPORT_DESK_IDS.length + 1);

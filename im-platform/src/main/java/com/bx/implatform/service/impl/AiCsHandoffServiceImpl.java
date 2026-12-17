@@ -449,7 +449,7 @@ public class AiCsHandoffServiceImpl implements AiCsHandoffService {
             return false;
         }
         User owner = userMapper.selectById(botUserId);
-        return owner != null && String.valueOf(botUserId).equals(owner.getUserName());
+        return owner != null && OfficialCsNames.ownsUedDesk(botUserId, owner.getUserName());
     }
 
     @Override

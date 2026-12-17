@@ -627,7 +627,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
             return false;
         }
         User user = userMapper.selectById(friendId);
-        return user != null && String.valueOf(friendId).equals(user.getUserName());
+        return user != null && OfficialCsNames.ownsUedDesk(friendId, user.getUserName());
     }
 
     @Override

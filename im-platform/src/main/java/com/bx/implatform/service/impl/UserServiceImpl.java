@@ -886,10 +886,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         UserVO vo = convert(user);
         String official = OfficialCsNames.displayName(id);
-        if (official != null && (!OfficialCsNames.isUedDesk(id) || String.valueOf(id).equals(user.getUserName()))) {
+        if (official != null && (!OfficialCsNames.isUedDesk(id) || OfficialCsNames.ownsUedDesk(id, user.getUserName()))) {
             vo.setNickName(official);
+            String publicName = OfficialCsNames.uedPublicUserName(id);
+            if (publicName != null && OfficialCsNames.ownsUedDesk(id, user.getUserName())) {
+                vo.setUserName(publicName);
+            }
         }
-        vo.setOnline(OfficialCsNames.isUedService(id) && String.valueOf(id).equals(user.getUserName())
+        vo.setOnline(OfficialCsNames.isUedService(id) && OfficialCsNames.ownsUedDesk(id, user.getUserName())
             || imClient.isOnline(id));
         vo.setIsInBlacklist(userBlacklistService.isInBlacklist(session.getUserId(), id));
         return vo;
@@ -978,7 +982,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         User alias = this.getById(aliasId);
         if (alias == null || Boolean.TRUE.equals(alias.getIsBanned())
             || !UserStatus.NORMAL.getValue().equals(alias.getStatus())
-            || !String.valueOf(aliasId).equals(alias.getUserName())) {
+            || !OfficialCsNames.ownsUedDesk(aliasId, alias.getUserName())) {
             return;
         }
         found.removeIf(vo -> aliasId.equals(vo.getId()));
@@ -987,9 +991,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             row.forEach(vo -> vo.setOnline(true));
         }
         String official = OfficialCsNames.displayName(aliasId);
-        if (official != null) {
-            row.forEach(vo -> vo.setNickName(official));
-        }
+        String publicName = OfficialCsNames.uedPublicUserName(aliasId);
+        row.forEach(vo -> {
+            if (official != null) {
+                vo.setNickName(official);
+            }
+            if (publicName != null) {
+                vo.setUserName(publicName);
+            }
+        });
         found.addAll(0, row);
     }
 
