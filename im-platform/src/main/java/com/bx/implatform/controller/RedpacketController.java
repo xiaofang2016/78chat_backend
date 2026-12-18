@@ -1,6 +1,7 @@
 package com.bx.implatform.controller;
 
 import com.bx.implatform.dto.RedpacketSendDTO;
+import com.bx.implatform.exception.GlobalException;
 import com.bx.implatform.result.Result;
 import com.bx.implatform.result.ResultUtils;
 import com.bx.implatform.service.UserRedpacketService;
@@ -39,15 +40,13 @@ public class RedpacketController {
     @PostMapping("/send")
     @Operation(summary = "发红包", description = "群里的普通人、群主、管理员都可以发。金额从当前登录商户钱包扣除。")
     public Result<GroupMessageVO> send(@Valid @RequestBody RedpacketSendDTO dto) {
-        Long userId = SessionContext.getSession().getUserId();
-        return ResultUtils.success(userRedpacketService.send(userId, dto));
+        throw new GlobalException(400, "红包已暂停");
     }
 
     @PostMapping("/{redpacketId}/claim")
     @Operation(summary = "领取红包", description = "对应规范 §4.3 接口③")
     public Result<RedpacketClaimResultVO> claim(@PathVariable("redpacketId") Long redpacketId) {
-        Long userId = SessionContext.getSession().getUserId();
-        return ResultUtils.success(userRedpacketService.claim(userId, redpacketId));
+        throw new GlobalException(400, "红包已暂停领取");
     }
 
     @GetMapping("/{redpacketId}/records")

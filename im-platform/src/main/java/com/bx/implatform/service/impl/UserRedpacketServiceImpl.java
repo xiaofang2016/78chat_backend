@@ -208,10 +208,17 @@ public class UserRedpacketServiceImpl implements UserRedpacketService {
         }
     }
 
+    private static boolean redpacketPaused() {
+        return true;
+    }
+
     // ============ claim ============
 
     @Override
     public RedpacketClaimResultVO claim(Long userId, Long redpacketId) {
+        if (redpacketPaused()) {
+            throw new GlobalException(400, "红包已暂停领取");
+        }
         Redpacket rp = requireRedpacket(redpacketId);
 
         // 1. 领取资格（群成员 / 私聊指定用户）
